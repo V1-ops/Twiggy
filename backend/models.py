@@ -1,6 +1,6 @@
 """Phase 2 persistence models."""
 from datetime import datetime
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text, func
+from sqlalchemy import Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .db import Base
@@ -72,3 +72,24 @@ class Dish(Base):
     rating: Mapped[float] = mapped_column(Float, nullable=False)
     available: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     restaurant: Mapped[Restaurant] = relationship(back_populates="dishes")
+
+
+class Cart(Base):
+    __tablename__ = "carts"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False)
+    restaurant_id: Mapped[str | None] = mapped_column(ForeignKey("restaurants.id"))
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    excluded_allergens: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    budget_paise: Mapped[int | None] = mapped_column(Integer)
+    budget_is_exclusive: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    items: Mapped[list["CartItem"]] = relationship(cascade="all, delete-orphan", lazy="selectin")
+
+
+class CartItem(Base):
+    __tablename__ = "cart_items"
+    __table_args__ = (CheckConstraint("quantity >= 1 AND quantity <= 20", name="ck_cart_item_quantity"),)
+    cart_id: Mapped[str] = mapped_column(ForeignKey("carts.id", ondelete="CASCADE"), primary_key=True)
+    dish_id: Mapped[str] = mapped_column(ForeignKey("dishes.id"), primary_key=True)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    dish: Mapped[Dish] = relationship(lazy="joined")

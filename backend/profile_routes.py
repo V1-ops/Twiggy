@@ -12,13 +12,12 @@ from sqlalchemy.orm import Session
 from .auth import get_current_user
 from .mcp.contracts import Diet
 from .db import get_db
+from .commerce.rules import normalize_allergens
+from .commerce.money import rupees_to_paise
 from .models import Profile, User, UserAddress
 
 router = APIRouter(prefix="/api/profile", tags=["profiles"])
 
-
-def normalize_allergens(values: list[str]) -> list[str]:
-    return sorted({value.strip().lower() for value in values if value.strip()})
 
 
 class AddressCreate(BaseModel):
@@ -119,7 +118,7 @@ def update_profile(payload: ProfileUpdate, user: User = Depends(get_current_user
     if "allergens" in changes and changes["allergens"] is not None:
         profile.allergens = changes["allergens"]
     if "budget" in changes:
-        profile.default_budget_paise = None if changes["budget"] is None else changes["budget"] * 100
+        profile.default_budget_paise = None if changes["budget"] is None else rupees_to_paise(changes["budget"])
     if "default_address_id" in changes:
         profile.default_address_id = changes["default_address_id"]
     db.commit()

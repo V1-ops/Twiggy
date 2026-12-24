@@ -161,7 +161,7 @@ The agent prompt is not a security boundary. A request is safe only after the Co
 - [ ] Implement final-total budget checks in the Commerce service.
 - [ ] Implement cart-versioned, expiring checkout confirmations.
 - [ ] Implement ownership checks for carts, confirmations, and orders.
-- [ ] Add tests for the six prompt-injection descriptions in the dataset.
+- [x] Cover all eight instruction-like descriptions in search and cart tests.
 - [ ] Add tests for stale, expired, reused, and cross-user confirmation IDs.
 - [ ] Add tests for closed restaurants and every order lifecycle state.
 

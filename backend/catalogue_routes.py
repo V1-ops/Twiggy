@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from typing import Annotated
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
-from sqlalchemy.orm import Session, selectinload
 
 from .auth import get_current_user
 from .mcp.contracts import Diet
-from .db import get_db
+from .commerce.service import CommerceService, get_commerce_service
+from .commerce.errors import CommerceErrorResponse
+from .commerce.rules import diet_compatible
+from .commerce.search import SearchFilters
+from .commerce.delivery import restaurant_is_open
 from .models import Dish, Restaurant, User
 
-router = APIRouter(prefix="/api/restaurants", tags=["catalogue"])
+router = APIRouter(prefix="/api/restaurants", tags=["catalogue"],
+                   responses={404: {"model": CommerceErrorResponse}})
 
 
 class RestaurantResponse(BaseModel):
@@ -48,6 +52,21 @@ class MenuResponse(RestaurantResponse):
     dishes: list[DishResponse] = Field(default_factory=list)
 
 
+class MatchingDishResponse(BaseModel):
+    dish: DishResponse
+    estimated_delivery_minutes: int | None
+    final_total_paise: int
+
+
+class RestaurantSearchMatch(RestaurantResponse):
+    matching_dishes: list[MatchingDishResponse]
+
+
+class RestaurantSearchResponse(BaseModel):
+    restaurants: list[RestaurantSearchMatch] = Field(default_factory=list)
+    location_required: bool = False
+
+
 def restaurant_response(restaurant: Restaurant) -> RestaurantResponse:
     return RestaurantResponse(
         restaurant_id=restaurant.id,
@@ -81,15 +100,7 @@ def dish_response(dish: Dish) -> DishResponse:
 
 
 def diet_matches(dish: Dish, diet: Diet | None) -> bool:
-    if diet is None or diet == Diet.NONVEG:
-        return True
-    if diet == Diet.VEG:
-        return dish.veg_type == "veg"
-    if diet == Diet.JAIN:
-        return dish.veg_type == "veg" and dish.jain_friendly
-    if diet == Diet.EGGETARIAN:
-        return dish.veg_type in {"veg", "egg"}
-    return False
+    return diet_compatible(dish.veg_type, dish.jain_friendly, diet)
 
 
 @router.get("", response_model=list[RestaurantResponse])
@@ -98,40 +109,48 @@ def list_restaurants(
     cuisine: str | None = None,
     limit: int = Query(default=20, ge=1, le=100),
     _: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    commerce: CommerceService = Depends(get_commerce_service),
 ) -> list[RestaurantResponse]:
-    query = select(Restaurant).order_by(Restaurant.id).limit(limit)
-    if city:
-        query = query.where(Restaurant.city.ilike(city.strip()))
-    if cuisine:
-        query = query.where(Restaurant.cuisine.ilike(cuisine.strip()))
-    restaurants = db.scalars(query).all()
+    restaurants = commerce.list_restaurants(city=city, cuisine=cuisine, limit=limit)
     return [restaurant_response(restaurant) for restaurant in restaurants]
 
 
+@router.get("/search", response_model=RestaurantSearchResponse,
+            responses={422: {"model": CommerceErrorResponse}})
+def search_restaurants(
+    filters: Annotated[SearchFilters, Query()],
+    user: User = Depends(get_current_user),
+    commerce: CommerceService = Depends(get_commerce_service),
+) -> RestaurantSearchResponse:
+    matches = commerce.search_restaurants(user.id, filters)
+    restaurants = []
+    for restaurant, opened, dishes in matches:
+        base = restaurant_response(restaurant).model_dump()
+        base["is_open"] = opened
+        restaurants.append(RestaurantSearchMatch(**base, matching_dishes=[
+            MatchingDishResponse(dish=dish_response(dish), estimated_delivery_minutes=eta,
+                                 final_total_paise=total) for dish, eta, total in dishes]))
+    return RestaurantSearchResponse(restaurants=restaurants, location_required=any(
+        dish.estimated_delivery_minutes is None for match in restaurants for dish in match.matching_dishes))
+
+
 @router.get("/{restaurant_id}", response_model=RestaurantResponse)
-def get_restaurant(restaurant_id: str, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> RestaurantResponse:
-    restaurant = db.get(Restaurant, restaurant_id)
-    if restaurant is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Restaurant not found")
+def get_restaurant(restaurant_id: str, _: User = Depends(get_current_user), commerce: CommerceService = Depends(get_commerce_service)) -> RestaurantResponse:
+    restaurant = commerce.get_restaurant(restaurant_id)
     return restaurant_response(restaurant)
 
 
 @router.get("/{restaurant_id}/dishes", response_model=MenuResponse)
+@router.get("/{restaurant_id}/menu", response_model=MenuResponse)
 def get_menu(
     restaurant_id: str,
     diet: Diet | None = None,
     exclude_allergens: list[str] = Query(default=[]),
-    _: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    commerce: CommerceService = Depends(get_commerce_service),
 ) -> MenuResponse:
-    restaurant = db.scalar(select(Restaurant).options(selectinload(Restaurant.dishes)).where(Restaurant.id == restaurant_id))
-    if restaurant is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Restaurant not found")
-    excluded = {value.strip().lower() for value in exclude_allergens if value.strip()}
-    dishes = [
-        dish for dish in restaurant.dishes
-        if diet_matches(dish, diet) and not excluded.intersection(dish.allergens or [])
-    ]
+    restaurant, dishes = commerce.get_menu(restaurant_id, diet=diet, exclude_allergens=exclude_allergens,
+                                         user_id=user.id)
     base = restaurant_response(restaurant)
+    base.is_open = restaurant_is_open(restaurant.is_open, restaurant.open_hours)
     return MenuResponse(**base.model_dump(), dishes=[dish_response(dish) for dish in dishes])

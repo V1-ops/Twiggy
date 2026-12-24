@@ -142,7 +142,7 @@ class GetMenuOutput(StrictModel):
 class AddToCartInput(StrictModel):
     restaurant_id: str = Field(min_length=1)
     dish_id: str = Field(min_length=1)
-    quantity: int = Field(ge=0, le=20)
+    quantity: int = Field(ge=0, le=20, strict=True)
     replace_dish_id: str | None = Field(default=None, min_length=1)
     exclude_allergens: list[str] = Field(default_factory=list)
     budget_paise: int | None = Field(default=None, ge=0)

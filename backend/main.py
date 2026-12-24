@@ -6,10 +6,12 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+from .commerce.errors import CommerceError, commerce_error_handler
 from .auth_routes import router as auth_router
 from .profile_routes import router as profile_router
 from .eval_routes import router as eval_router
 from .catalogue_routes import router as catalogue_router
+from .cart_routes import router as cart_router
 
 
 class HealthResponse(BaseModel):
@@ -40,10 +42,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.add_exception_handler(CommerceError, commerce_error_handler)
+
 app.include_router(auth_router)
 app.include_router(profile_router)
 app.include_router(eval_router)
 app.include_router(catalogue_router)
+app.include_router(cart_router)
 
 
 @app.get("/health", response_model=HealthResponse, tags=["system"])

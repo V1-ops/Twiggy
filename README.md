@@ -101,6 +101,13 @@ Run Phase 2 tests:
 .\.venv\Scripts\python.exe -m pytest tests/test_phase2.py -q
 ```
 
+See the complete Phase 2 study and implementation guide in [docs/phase-2.md](docs/phase-2.md).
+
+Phase 3 adds Commerce search, menus, and cart management. See the
+[Phase 3 checklist](docs/phase-3.md), [restaurant API](docs/restaurant-api.md),
+and [cart API](docs/cart-api.md). Apply the cart migration with
+`python -m alembic upgrade head` before using the cart endpoints.
+
 Phase 2 HTTP endpoints include:
 
 ```text
