@@ -6,6 +6,11 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+from .auth_routes import router as auth_router
+from .profile_routes import router as profile_router
+from .eval_routes import router as eval_router
+from .catalogue_routes import router as catalogue_router
+
 
 class HealthResponse(BaseModel):
     status: str
@@ -34,6 +39,11 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(auth_router)
+app.include_router(profile_router)
+app.include_router(eval_router)
+app.include_router(catalogue_router)
 
 
 @app.get("/health", response_model=HealthResponse, tags=["system"])

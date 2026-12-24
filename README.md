@@ -2,7 +2,7 @@
 
 Genie is a planned chat-based food ordering app for Twiggy. A user can ask for food matching a budget, diet, allergy restrictions, and delivery time. Genie will find suitable items, show a cart preview, and wait for explicit confirmation before ordering.
 
-**Status: Phase 1 foundation is implemented locally.** The catalogue, Commerce API, database persistence, Genie agent, evaluations, and deployment are later phases. No evaluations have been run and there is no deployed demo yet.
+**Status: Phase 2 persistence and authentication are implemented locally.** The seeded catalogue, user accounts, profiles, evaluation tokens, and protected catalogue endpoints are available. The Genie agent, checkout flow, evaluations, and deployment are later phases.
 
 ## Planned stack
 
@@ -71,6 +71,48 @@ npm run dev
 ```
 
 Open <http://127.0.0.1:5173/>. The page calls `http://127.0.0.1:8000/health` and displays the Commerce API connection state. The backend health response is available directly at <http://127.0.0.1:8000/health>.
+
+## Database setup and Phase 2 commands
+
+Create a PostgreSQL database in Supabase or locally, then copy `.env.example` to `.env`. Set `DATABASE_URL` to the SQLAlchemy PostgreSQL URI and set a private random `AUTH_SECRET_KEY`:
+
+```powershell
+Copy-Item .env.example .env
+.\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+Apply the schema with Alembic:
+
+```powershell
+.\.venv\Scripts\alembic.exe upgrade head
+```
+
+Seed and verify the catalogue:
+
+```powershell
+.\.venv\Scripts\python.exe -m backend.seed
+```
+
+The seed command loads 120 restaurants and 3,000 dishes, preserves IDs such as `R001` and `D0001`, converts rupees to integer paise, normalizes allergens, and verifies 25 dishes per restaurant. It refuses to overwrite an existing catalogue; use `--replace` only when intentionally replacing catalogue rows.
+
+Run Phase 2 tests:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests/test_phase2.py -q
+```
+
+Phase 2 HTTP endpoints include:
+
+```text
+POST /api/auth/signup
+POST /api/auth/login
+GET/PATCH /api/profile
+POST/GET /api/profile/addresses
+POST /api/eval/token
+GET /api/restaurants
+GET /api/restaurants/{restaurant_id}
+GET /api/restaurants/{restaurant_id}/dishes
+```
 
 ## Design decisions
 
