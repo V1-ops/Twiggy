@@ -2,14 +2,14 @@
 
 Genie is a planned chat-based food ordering app for Twiggy. A user can ask for food matching a budget, diet, allergy restrictions, and delivery time. Genie will find suitable items, show a cart preview, and wait for explicit confirmation before ordering.
 
-**Status: initial project setup.** Application features, database tables, MCP endpoints, and the agent are not implemented yet. No evaluations have been run and there is no deployed demo yet.
+**Status: Phase 1 foundation is implemented locally.** The catalogue, Commerce API, database persistence, Genie agent, evaluations, and deployment are later phases. No evaluations have been run and there is no deployed demo yet.
 
 ## Planned stack
 
 | Component | Technology |
 | --- | --- |
-| Website | React with JavaScript |
-| Commerce API | Python + FastAPI |
+| Website | React with JavaScript (initialized) |
+| Commerce API | Python + FastAPI (`/health` implemented) |
 | Agent | Python + LangGraph, with Gemini as the proposed model |
 | MCP server | Official MCP Python SDK, Streamable HTTP at `/mcp` |
 | Database | PostgreSQL, with Supabase as the proposed host |
@@ -21,8 +21,8 @@ The backend will be a **modular monolith**: one Python application with separate
 
 ```text
 Twiggy/
-|-- backend/          # Future FastAPI, commerce, MCP, and agent code
-|-- frontend/         # Future React application
+|-- backend/          # FastAPI foundation and MCP contracts
+|-- frontend/         # React JavaScript application
 |-- evals/            # Future intent evaluations
 |-- docs/            # Planning and architecture notes
 |-- requirements.txt # Starter Python dependencies
@@ -32,7 +32,7 @@ Twiggy/
 
 ## Local Python setup
 
-Python 3.13 is installed on the development machine. Dependency compatibility will be verified when dependencies are installed and the application is implemented.
+Python 3.13 is installed on the development machine. The frontend dependencies are installed and its production build has been verified. Install the backend dependencies in the project virtual environment with the commands below.
 
 From the project folder in PowerShell:
 
@@ -53,9 +53,24 @@ If PowerShell does not allow activation, use the environment's Python directly:
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-The virtual environment is local and excluded from Git. Dependencies are listed but have not been installed or compatibility-tested as part of this initial setup. Versions are intentionally unpinned for now; a verified dependency lock will be added after the first working integration.
+The virtual environment is local and excluded from Git. Versions are intentionally unpinned for now; a verified dependency lock will be added after the first working integration.
 
-There is no application startup command yet. The next step is to implement a FastAPI `/health` endpoint and a basic React page that calls it. React dependencies will be managed separately through npm when the frontend is initialized.
+## Local startup
+
+Run the backend and frontend in separate PowerShell terminals:
+
+```powershell
+# Terminal 1, from the project root
+python -m uvicorn backend.main:app --reload --port 8000
+```
+
+```powershell
+# Terminal 2
+cd frontend
+npm run dev
+```
+
+Open <http://127.0.0.1:5173/>. The page calls `http://127.0.0.1:8000/health` and displays the Commerce API connection state. The backend health response is available directly at <http://127.0.0.1:8000/health>.
 
 ## Design decisions
 
@@ -100,7 +115,7 @@ The brief supplies 120 restaurants, 3,000 dishes, 40 sample intents, and a field
 
 [Download the supplied dataset](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip)
 
-The dataset has not yet been downloaded or inspected in this workspace.
+The dataset has been downloaded, extracted, and documented in [docs/data.md](docs/data.md).
 
 ## Development phases
 
@@ -113,12 +128,18 @@ The dataset has not yet been downloaded or inspected in this workspace.
 7. **Website:** streaming chat, readable tool calls, a live cart, and order tracking.
 8. **Evaluation and deployment:** run at least 25 supplied intents end to end, publish honest metrics, complete `ARCHITECTURE.md`, and deploy the demo.
 
+Use the [Phase 1 checklist](docs/phase-1-checklist.md) to track the foundation work. The boxes can be ticked directly in GitHub or edited locally in Markdown.
+
+The typed MCP contracts and SDK registration adapter are documented and implemented in [docs/mcp-contracts.md](docs/mcp-contracts.md) and `backend/mcp/`. The adapter delegates business rules to the Commerce service; the Commerce service implementation is the next backend milestone.
+
+The ordering policy is recorded in [docs/ordering-rules.md](docs/ordering-rules.md), with brief requirements separated from project design choices.
+
 ## Evaluation status
 
 Not run. The future evaluation report will include task success, constraint violations, average tool calls, latency, and model cost. No success rate is claimed at this stage.
 
 ## GitHub handoff
 
-Create a public repository after the brief unlock, as required by the submission brief. Commit the source and documentation; `.gitignore` excludes `.venv`, local secrets, caches, and generated files. No GitHub repository has been created or pushed by this setup.
+The Git remote is configured as `https://github.com/V1-ops/Twiggy.git`. The current local files still need to be committed and pushed. `.gitignore` excludes `.venv`, local secrets, caches, and generated files.
 
-Next session: inspect the dataset and implement the first frontend-to-backend connection.
+Next implementation phase: build the seeded Commerce API and database persistence.

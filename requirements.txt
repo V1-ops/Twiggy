@@ -1,0 +1,22 @@
+# Starter dependencies. Versions will be locked after integration testing.
+
+# API and configuration
+fastapi
+uvicorn[standard]
+pydantic
+pydantic-settings
+
+# PostgreSQL and migrations
+SQLAlchemy
+psycopg[binary]
+alembic
+
+# MCP and Genie
+mcp
+langgraph
+langchain-google-genai
+
+# HTTP client and tests
+httpx
+pytest
+pytest-asyncio
