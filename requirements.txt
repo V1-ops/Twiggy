@@ -12,7 +12,7 @@ psycopg[binary]
 alembic
 
 # MCP and Genie
-mcp
+mcp>=2.4,<3
 langgraph
 langchain-google-genai
 

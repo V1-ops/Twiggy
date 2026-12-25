@@ -1,96 +1,134 @@
-"""Optional official MCP SDK wiring for the typed Twiggy handlers.
+"""Official MCP SDK registration for Twiggy's eight authenticated tools."""
 
-The SDK is imported inside ``create_mcp_server`` so contracts can be imported
-and validated before the `mcp` package is installed. Authentication is supplied
-by the caller through ``user_id_resolver``; this keeps bearer-token handling at
-the HTTP boundary and prevents tools from accepting a user ID in their input.
-"""
+from collections.abc import Mapping
+import json
+from typing import Awaitable, TypeVar
 
-from __future__ import annotations
+from mcp.server import MCPServer
+from mcp.server.mcpserver import Context
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import CallToolResult, TextContent
+from pydantic import BaseModel, ValidationError
+from sqlalchemy import select
 
-import inspect
-from collections.abc import Awaitable, Callable
-from typing import Any
-
+from ..auth import decode_access_token
+from ..db import SessionLocal
+from ..models import User
+from ..commerce.errors import CommerceError
 from .contracts import (
-    AddToCartInput,
-    CancelOrderInput,
-    GetMenuInput,
-    PlaceOrderInput,
-    PreviewOrderInput,
-    SearchRestaurantsInput,
-    TrackOrderInput,
-    ViewCartInput,
+    AddToCartInput, AddToCartOutput, CancelOrderInput, CancelOrderOutput, Diet,
+    GetMenuInput, GetMenuOutput, PlaceOrderInput, PlaceOrderOutput,
+    PreviewOrderInput, PreviewOrderOutput, SearchRestaurantsInput,
+    SearchRestaurantsOutput, TrackOrderInput, TrackOrderOutput, ViewCartInput,
+    ViewCartOutput,
 )
 from .handlers import MCPToolHandlers
 
+Output = TypeVar("Output", bound=BaseModel)
 
-async def _resolve_user_id(resolver: Callable[[Any], str | Awaitable[str]], context: Any) -> str:
-    user_id = resolver(context)
-    if inspect.isawaitable(user_id):
-        user_id = await user_id
-    if not user_id:
-        raise PermissionError("authenticated user is required")
+
+def validated(model: type[Output], **values) -> Output:
+    try:
+        return model(**values)
+    except ValidationError as exc:
+        raise ToolError(json.dumps({"code": "INVALID_INPUT", "message": str(exc), "details": {}})) from exc
+
+
+async def commerce_result(operation: Awaitable[Output]) -> Output | CallToolResult:
+    """Return domain failures through the MCP tool-error channel."""
+    try:
+        return await operation
+    except CommerceError as exc:
+        error = exc.error.model_dump(mode="json")
+        return CallToolResult(
+            content=[TextContent(type="text", text=exc.error.model_dump_json())],
+            structured_content={"error": error}, is_error=True,
+        )
+
+
+def bearer_user(headers: Mapping[str, str] | None) -> str:
+    """Resolve an access token and require an existing user in the database."""
+    authorization = (headers or {}).get("authorization", "")
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not token:
+        raise PermissionError("Bearer token required")
+    try:
+        user_id = decode_access_token(token, expected_type="access")["sub"]
+    except Exception as exc:
+        raise PermissionError("Invalid or expired access token") from exc
+    with SessionLocal() as db:
+        if db.scalar(select(User.id).where(User.id == user_id)) is None:
+            raise PermissionError("Invalid or expired access token")
     return user_id
 
 
-def create_mcp_server(
-    handlers: MCPToolHandlers,
-    user_id_resolver: Callable[[Any], str | Awaitable[str]],
-) -> Any:
-    """Register all eight tools on an official FastMCP server.
-
-    ``user_id_resolver`` must validate the bearer token from the transport and
-    return the authenticated user's ID. The concrete resolver depends on the
-    deployment's authentication middleware.
-    """
-
-    try:
-        from mcp.server.fastmcp import Context, FastMCP
-    except ImportError as exc:  # pragma: no cover - exercised only without dependency
-        raise RuntimeError("Install requirements.txt before creating the MCP server") from exc
-
-    mcp = FastMCP("twiggy")
+def create_mcp_server(handlers: MCPToolHandlers | None = None) -> MCPServer:
+    """Register flat tool arguments and delegate business rules to Commerce."""
+    if handlers is None:
+        from .gateway import DatabaseCommerceGateway
+        handlers = MCPToolHandlers(DatabaseCommerceGateway())
+    mcp = MCPServer("twiggy", version="0.1.0")
 
     @mcp.tool()
-    async def search_restaurants(request: SearchRestaurantsInput, context: Context) -> dict[str, Any]:
-        user_id = await _resolve_user_id(user_id_resolver, context)
-        return (await handlers.search_restaurants(user_id, request)).model_dump(mode="json")
+    async def search_restaurants(
+        ctx: Context, city: str | None = None, query: str | None = None,
+        cuisine: str | None = None, diet: Diet | None = None,
+        exclude_allergens: list[str] | None = None,
+        min_spice_level: int | None = None, max_spice_level: int | None = None,
+        max_total_paise: int | None = None, max_total_exclusive_paise: int | None = None,
+        min_rating: float | None = None, max_delivery_minutes: int | None = None,
+        open_only: bool = True, limit: int = 20,
+    ) -> SearchRestaurantsOutput:
+        request = validated(SearchRestaurantsInput,
+            city=city, query=query, cuisine=cuisine, diet=diet,
+            exclude_allergens=exclude_allergens or [], min_spice_level=min_spice_level,
+            max_spice_level=max_spice_level, max_total_paise=max_total_paise,
+            max_total_exclusive_paise=max_total_exclusive_paise,
+            min_rating=min_rating, max_delivery_minutes=max_delivery_minutes,
+            open_only=open_only, limit=limit)
+        return await commerce_result(handlers.search_restaurants(bearer_user(ctx.headers), request))
 
     @mcp.tool()
-    async def get_menu(request: GetMenuInput, context: Context) -> dict[str, Any]:
-        user_id = await _resolve_user_id(user_id_resolver, context)
-        return (await handlers.get_menu(user_id, request)).model_dump(mode="json")
+    async def get_menu(ctx: Context, restaurant_id: str, diet: Diet | None = None,
+                       exclude_allergens: list[str] | None = None) -> GetMenuOutput:
+        request = validated(GetMenuInput, restaurant_id=restaurant_id, diet=diet,
+                               exclude_allergens=exclude_allergens or [])
+        return await commerce_result(handlers.get_menu(bearer_user(ctx.headers), request))
 
     @mcp.tool()
-    async def add_to_cart(request: AddToCartInput, context: Context) -> dict[str, Any]:
-        user_id = await _resolve_user_id(user_id_resolver, context)
-        return (await handlers.add_to_cart(user_id, request)).model_dump(mode="json")
+    async def add_to_cart(ctx: Context, restaurant_id: str, dish_id: str, quantity: int,
+                          replace_dish_id: str | None = None,
+                          exclude_allergens: list[str] | None = None,
+                          budget_paise: int | None = None,
+                          budget_is_exclusive: bool = False) -> AddToCartOutput:
+        request = validated(AddToCartInput, restaurant_id=restaurant_id, dish_id=dish_id, quantity=quantity,
+            replace_dish_id=replace_dish_id, exclude_allergens=exclude_allergens or [],
+            budget_paise=budget_paise, budget_is_exclusive=budget_is_exclusive)
+        return await commerce_result(handlers.add_to_cart(bearer_user(ctx.headers), request))
 
     @mcp.tool()
-    async def view_cart(request: ViewCartInput, context: Context) -> dict[str, Any]:
-        user_id = await _resolve_user_id(user_id_resolver, context)
-        return (await handlers.view_cart(user_id, request)).model_dump(mode="json")
+    async def view_cart(ctx: Context) -> ViewCartOutput:
+        return await commerce_result(handlers.view_cart(bearer_user(ctx.headers), ViewCartInput()))
 
     @mcp.tool()
-    async def preview_order(request: PreviewOrderInput, context: Context) -> dict[str, Any]:
-        user_id = await _resolve_user_id(user_id_resolver, context)
-        return (await handlers.preview_order(user_id, request)).model_dump(mode="json")
+    async def preview_order(ctx: Context) -> PreviewOrderOutput:
+        return await commerce_result(handlers.preview_order(bearer_user(ctx.headers), PreviewOrderInput()))
 
     @mcp.tool()
-    async def place_order(request: PlaceOrderInput, context: Context) -> dict[str, Any]:
-        user_id = await _resolve_user_id(user_id_resolver, context)
-        return (await handlers.place_order(user_id, request)).model_dump(mode="json")
+    async def place_order(ctx: Context, confirmation_id: str, idempotency_key: str,
+                          high_value_approved: bool = False) -> PlaceOrderOutput:
+        request = validated(PlaceOrderInput, confirmation_id=confirmation_id,
+            idempotency_key=idempotency_key, high_value_approved=high_value_approved)
+        return await commerce_result(handlers.place_order(bearer_user(ctx.headers), request))
 
     @mcp.tool()
-    async def track_order(request: TrackOrderInput, context: Context) -> dict[str, Any]:
-        user_id = await _resolve_user_id(user_id_resolver, context)
-        return (await handlers.track_order(user_id, request)).model_dump(mode="json")
+    async def track_order(ctx: Context, order_id: str) -> TrackOrderOutput:
+        return await commerce_result(handlers.track_order(bearer_user(ctx.headers),
+            validated(TrackOrderInput, order_id=order_id)))
 
     @mcp.tool()
-    async def cancel_order(request: CancelOrderInput, context: Context) -> dict[str, Any]:
-        user_id = await _resolve_user_id(user_id_resolver, context)
-        return (await handlers.cancel_order(user_id, request)).model_dump(mode="json")
+    async def cancel_order(ctx: Context, order_id: str, reason: str | None = None) -> CancelOrderOutput:
+        return await commerce_result(handlers.cancel_order(bearer_user(ctx.headers),
+            validated(CancelOrderInput, order_id=order_id, reason=reason)))
 
     return mcp
-

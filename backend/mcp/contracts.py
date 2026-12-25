@@ -84,7 +84,7 @@ class RestaurantMatch(StrictModel):
 
 class MatchingDish(StrictModel):
     dish: Dish
-    estimated_delivery_minutes: int = Field(ge=0)
+    estimated_delivery_minutes: int | None = Field(default=None, ge=0)
     final_total_paise: int = Field(ge=0)
 
 

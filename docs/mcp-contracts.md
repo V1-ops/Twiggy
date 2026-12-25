@@ -1,6 +1,6 @@
 # Twiggy MCP tool contracts
 
-Status: **draft design, not implemented or tested**. These contracts describe the planned interface between MCP clients and Twiggy's commerce service. The brief requires the eight names, bearer authentication at `/mcp`, and a valid, unexpired preview confirmation for checkout. Field names and other policies below are proposed design choices and may change during implementation and client testing.
+Status: **implemented in Phase 5**. These contracts describe the interface between MCP clients and Twiggy's commerce service. See [Phase 5](phase-5.md) for wiring, local use, and verification.
 
 ## Shared conventions
 
@@ -46,7 +46,7 @@ Status: **draft design, not implemented or tested**. These contracts describe th
 | `open_only` | boolean | Defaults to true. |
 | `limit` | integer 1–50 | Defaults to 20. |
 
-**Output:** `{ restaurants: [{ restaurant_id: string, name: string, city: string, cuisine: string, rating: number, is_open: boolean, matching_dishes: [{ dish: Dish, estimated_delivery_minutes: integer, final_total_paise: integer }] }] }`. Return only dishes satisfying all supplied filters and profile restrictions; include enough matching dishes for a client to identify a valid option. Prices and ETAs are estimates revalidated at preview. Budget filtering assumes one unit and the current fee policy; do not claim a match if required fees or location are unknown.
+**Output:** `{ restaurants: [{ restaurant_id: string, name: string, city: string, cuisine: string, rating: number, is_open: boolean, matching_dishes: [{ dish: Dish, estimated_delivery_minutes: integer | null, final_total_paise: integer }] }] }`. Return only dishes satisfying all supplied filters and profile restrictions; include enough matching dishes for a client to identify a valid option. Prices and ETAs are estimates revalidated at preview. ETA is null if a normal user has no default address with coordinates. Budget filtering assumes one unit and the current fee policy.
 
 **Validation/errors:** `INVALID_INPUT` (including incompatible limits), `LOCATION_REQUIRED`, plus common errors. Location resolution must be deterministic; city-only evaluation profiles use a documented city default.
 
@@ -56,7 +56,7 @@ Status: **draft design, not implemented or tested**. These contracts describe th
 
 **Input:** `restaurant_id: string` (**required**); optional `diet` and `exclude_allergens` have the same meanings as search.
 
-**Output:** `{ restaurant_id: string, name: string, city: string, is_open: boolean, dishes: Dish[] }`. The default menu shows catalogue dishes; clients must not assume a displayed dish is safe. Commerce checks restrictions when adding. Optional filters narrow the returned menu without weakening the profile.
+**Output:** `{ restaurant_id: string, name: string, city: string, is_open: boolean, dishes: Dish[] }`. The menu applies the user's saved diet and allergen restrictions. Commerce checks them again when adding. Optional filters narrow the menu without weakening the profile.
 
 **Errors:** `RESTAURANT_NOT_FOUND`, common errors. A closed restaurant's menu can still be viewed; it cannot accept orders.
 
@@ -130,4 +130,4 @@ For totals above ₹2,000, require `high_value_approved: true` after separately 
 4. Genie shows the preview and waits for explicit approval. Above ₹2,000 it asks an additional question.
 5. `place_order` checks the confirmation and creates the order. `track_order` reports progress; `cancel_order` is available in eligible states.
 
-Tool schemas must eventually be implemented with typed input and output models and verified against a real MCP client. No implementation or test results are implied by this document.
+The typed input and output models are published through MCP tool discovery. The mounted HTTP endpoint is exercised by `tests/test_mcp.py` using JSON-RPC over ASGI. MCP Inspector has not been run in this workspace.

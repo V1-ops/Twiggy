@@ -2,7 +2,7 @@
 
 Genie is a planned chat-based food ordering app for Twiggy. A user can ask for food matching a budget, diet, allergy restrictions, and delivery time. Genie will find suitable items, show a cart preview, and wait for explicit confirmation before ordering.
 
-**Phase 4 supports checkout, order tracking, cancellation and simulated delivery.** See the [Phase 4 completion summary](docs/phase-4-completed.md) for what was built and verified, and the [order API walkthrough](docs/order-api.md) for requests, timing and restart behavior.
+**Phase 5 exposes authenticated MCP tools for the Phase 3 and 4 Commerce flows.** See the [Phase 5 guide](docs/phase-5.md) for the connection, file wiring, local use, and verification. The [Phase 4 completion summary](docs/phase-4-completed.md) and [order API walkthrough](docs/order-api.md) explain checkout and order behavior.
 
 ## Planned stack
 
@@ -21,7 +21,7 @@ The backend will be a **modular monolith**: one Python application with separate
 
 ```text
 Twiggy/
-|-- backend/          # FastAPI foundation and MCP contracts
+|-- backend/          # FastAPI Commerce API and MCP server
 |-- frontend/         # React JavaScript application
 |-- evals/            # Future intent evaluations
 |-- docs/            # Planning and architecture notes
@@ -149,9 +149,9 @@ GET /api/restaurants/{restaurant_id}/dishes
 - Invalidate checkout confirmation when the cart changes; require extra explicit approval above INR 2,000.
 - Show a preview and wait for explicit user approval in Genie before placing an order.
 
-## Planned MCP contract
+## MCP tools
 
-The authenticated Streamable HTTP endpoint will be `/mcp`, with these tools:
+The authenticated Streamable HTTP endpoint is `/mcp`, with these tools:
 
 1. `search_restaurants`
 2. `get_menu`
@@ -173,7 +173,7 @@ Content-Type: application/json
 {"diet": "veg", "allergens": ["peanuts"], "city": "Bengaluru", "budget": 500}
 ```
 
-It creates a fresh user and returns `{"token": "..."}`. The token authenticates the existing Commerce API. When Phase 5 connects `/mcp`, clients will also send it there using `Authorization: Bearer <token>`. The evaluation request budget is expressed in rupees and converted to integer paise internally.
+It creates a fresh user and returns `{"token": "..."}`. The token authenticates the Commerce API and `/mcp` using `Authorization: Bearer <token>`. The evaluation request budget is expressed in rupees and converted to integer paise internally. For a seeded city, the user receives a simulated default delivery address using the lowest-ID restaurant's coordinates.
 
 ## Dataset
 
@@ -189,14 +189,14 @@ The dataset has been downloaded, extracted, and documented in [docs/data.md](doc
 2. **Auth and persistence:** signup/login, profiles, PostgreSQL tables, seed data, and evaluation tokens.
 3. **Commerce:** search, menus, cart editing, ETA calculation, and policy enforcement.
 4. **Checkout:** expiring confirmations, duplicate-order prevention, high-value approval, and the order simulator.
-5. **MCP:** expose the eight tools, authenticate requests, and verify them with MCP Inspector.
+5. **MCP:** expose the eight tools and authenticate requests. The transport integration test is complete; Inspector remains a manual check.
 6. **Agent:** LangGraph conversations, natural-language constraints, clarification, multi-turn edits, and explicit checkout approval.
 7. **Website:** streaming chat, readable tool calls, a live cart, and order tracking.
 8. **Evaluation and deployment:** run at least 25 supplied intents end to end, publish honest metrics, complete `ARCHITECTURE.md`, and deploy the demo.
 
 Use the [Phase 1 checklist](docs/phase-1-checklist.md) to track the foundation work. The boxes can be ticked directly in GitHub or edited locally in Markdown.
 
-The typed MCP contracts and SDK registration adapter are documented and implemented in [docs/mcp-contracts.md](docs/mcp-contracts.md) and `backend/mcp/`. The adapter delegates business rules to the Commerce service; the Commerce service implementation is the next backend milestone.
+The typed MCP contracts and SDK registration adapter are documented in [docs/mcp-contracts.md](docs/mcp-contracts.md) and implemented in `backend/mcp/`. The adapter delegates business rules to the Commerce service.
 
 The ordering policy is recorded in [docs/ordering-rules.md](docs/ordering-rules.md), with brief requirements separated from project design choices.
 
@@ -207,5 +207,3 @@ Not run. The future evaluation report will include task success, constraint viol
 ## GitHub handoff
 
 The Git remote is configured as `https://github.com/V1-ops/Twiggy.git`. The current local files still need to be committed and pushed. `.gitignore` excludes `.venv`, local secrets, caches, and generated files.
-
-Phase 5 connects the authenticated MCP tools to the Commerce services.
