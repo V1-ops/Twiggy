@@ -157,11 +157,11 @@ The agent prompt is not a security boundary. A request is safe only after the Co
 ## Rule review checklist
 
 - [ ] Confirm policy wording against hidden evaluation expectations.
-- [ ] Implement the diet and allergen compatibility functions.
-- [ ] Implement final-total budget checks in the Commerce service.
-- [ ] Implement cart-versioned, expiring checkout confirmations.
-- [ ] Implement ownership checks for carts, confirmations, and orders.
+- [x] Implement the diet and allergen compatibility functions.
+- [x] Implement final-total budget checks in the Commerce service.
+- [x] Implement cart-versioned, expiring checkout confirmations.
+- [x] Implement ownership checks for carts, confirmations, and orders.
 - [x] Cover all eight instruction-like descriptions in search and cart tests.
-- [ ] Add tests for stale, expired, reused, and cross-user confirmation IDs.
-- [ ] Add tests for closed restaurants and every order lifecycle state.
+- [x] Add tests for stale, expired, reused, and cross-user confirmation IDs.
+- [x] Add tests for closed restaurants and every order lifecycle state.
 

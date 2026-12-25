@@ -27,7 +27,8 @@ class CartService:
         user = self.db.scalar(select(User).where(User.id == user_id).with_for_update())
         if user is None:
             raise CommerceError(Code.PROFILE_NOT_FOUND, "User not found", status_code=404)
-        cart = self.db.scalar(select(Cart).where(Cart.user_id == user_id))
+        cart = self.db.scalar(select(Cart).where(Cart.user_id == user_id)
+                              .execution_options(populate_existing=True))
         if cart is None:
             cart = Cart(id=str(uuid4()), user_id=user_id, version=0, excluded_allergens=[],
                         budget_is_exclusive=False)

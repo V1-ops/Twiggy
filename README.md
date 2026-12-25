@@ -2,7 +2,7 @@
 
 Genie is a planned chat-based food ordering app for Twiggy. A user can ask for food matching a budget, diet, allergy restrictions, and delivery time. Genie will find suitable items, show a cart preview, and wait for explicit confirmation before ordering.
 
-**Status: Phase 2 persistence and authentication are implemented locally.** The seeded catalogue, user accounts, profiles, evaluation tokens, and protected catalogue endpoints are available. The Genie agent, checkout flow, evaluations, and deployment are later phases.
+**Phase 4 supports checkout, order tracking, cancellation and simulated delivery.** See the [Phase 4 completion summary](docs/phase-4-completed.md) for what was built and verified, and the [order API walkthrough](docs/order-api.md) for requests, timing and restart behavior.
 
 ## Planned stack
 
@@ -108,6 +108,23 @@ Phase 3 adds Commerce search, menus, and cart management. See the
 and [cart API](docs/cart-api.md). Apply the cart migration with
 `python -m alembic upgrade head` before using the cart endpoints.
 
+See [Phase 4 and its importance](docs/phase-4.md) for the checkout plan,
+database tables and confirmation rules. After applying the latest migration,
+authenticated clients can send an empty JSON body to
+`POST /api/checkout/preview` to obtain a ten-minute confirmation.
+
+After approval, place the order with `POST /api/orders`. Use the returned
+order ID with `GET /api/orders/{order_id}` or `POST /api/orders/{order_id}/cancel`.
+For automatic progress without requests, run the simulator in a separate
+terminal from the project root.
+
+```powershell
+.venv/Scripts/python.exe -m backend.commerce.simulator
+```
+
+Tracking and cancellation also apply elapsed transitions. The demo reaches
+preparation at 90 seconds and delivery at five minutes.
+
 Phase 2 HTTP endpoints include:
 
 ```text
@@ -145,9 +162,9 @@ The authenticated Streamable HTTP endpoint will be `/mcp`, with these tools:
 7. `track_order`
 8. `cancel_order`
 
-### Evaluation token (planned, not available yet)
+### Evaluation token
 
-The required endpoint will accept:
+The endpoint accepts:
 
 ```http
 POST /api/eval/token
@@ -156,7 +173,7 @@ Content-Type: application/json
 {"diet": "veg", "allergens": ["peanuts"], "city": "Bengaluru", "budget": 500}
 ```
 
-It will create a fresh user and return `{"token": "..."}`. Clients will send that token to `/mcp` using `Authorization: Bearer <token>`. The evaluation request budget is expressed in rupees and will be converted to integer paise internally. Use a city supported by the dataset once its values have been inspected.
+It creates a fresh user and returns `{"token": "..."}`. The token authenticates the existing Commerce API. When Phase 5 connects `/mcp`, clients will also send it there using `Authorization: Bearer <token>`. The evaluation request budget is expressed in rupees and converted to integer paise internally.
 
 ## Dataset
 
@@ -191,4 +208,4 @@ Not run. The future evaluation report will include task success, constraint viol
 
 The Git remote is configured as `https://github.com/V1-ops/Twiggy.git`. The current local files still need to be committed and pushed. `.gitignore` excludes `.venv`, local secrets, caches, and generated files.
 
-Next implementation phase: build the seeded Commerce API and database persistence.
+Phase 5 connects the authenticated MCP tools to the Commerce services.

@@ -183,7 +183,7 @@ class PreviewOrderOutput(StrictModel):
 
 class PlaceOrderInput(StrictModel):
     confirmation_id: str = Field(min_length=1)
-    high_value_approved: bool = False
+    high_value_approved: bool = Field(default=False, strict=True)
     idempotency_key: str = Field(min_length=8, max_length=200)
 
 

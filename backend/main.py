@@ -12,6 +12,8 @@ from .profile_routes import router as profile_router
 from .eval_routes import router as eval_router
 from .catalogue_routes import router as catalogue_router
 from .cart_routes import router as cart_router
+from .checkout_routes import router as checkout_router
+from .order_routes import router as order_router
 
 
 class HealthResponse(BaseModel):
@@ -49,6 +51,8 @@ app.include_router(profile_router)
 app.include_router(eval_router)
 app.include_router(catalogue_router)
 app.include_router(cart_router)
+app.include_router(checkout_router)
+app.include_router(order_router)
 
 
 @app.get("/health", response_model=HealthResponse, tags=["system"])
