@@ -16,11 +16,13 @@ from .catalogue_routes import router as catalogue_router
 from .cart_routes import router as cart_router
 from .checkout_routes import router as checkout_router
 from .order_routes import router as order_router
+from .chat_routes import router as chat_router
 from .mcp.server import bearer_user, create_mcp_server
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    app.state.chats = {}
     # A fresh manager is needed for each startup (including repeated TestClient runs).
     mcp = create_mcp_server()
     mcp_mount.app = mcp.streamable_http_app(stateless_http=True, json_response=True)
@@ -84,6 +86,7 @@ app.include_router(catalogue_router)
 app.include_router(cart_router)
 app.include_router(checkout_router)
 app.include_router(order_router)
+app.include_router(chat_router)
 
 
 @app.get("/health", response_model=HealthResponse, tags=["system"])

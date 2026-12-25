@@ -50,4 +50,4 @@ Run the self-contained MCP test with:
 
 It verifies unauthorized and invalid tokens, tool discovery, search, menu, cart, preview, placement, tracking, cancellation, owner isolation, reused confirmations, the high-value gate, and an evaluation-token ETA search. The local Phase 3 and 4 regression selection plus this test finished with 171 passed and one skipped. The Phase 2 database integration test requires the configured PostgreSQL host; it could not complete here because that host did not resolve.
 
-The default evaluation address simulates delivery using catalogue coordinates.
+[Phase 6](phase-6.md) connects the Genie agent to these tools. Website chat is planned for Phase 7. The default evaluation address simulates delivery using catalogue coordinates.

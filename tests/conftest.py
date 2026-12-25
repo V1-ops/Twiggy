@@ -1,4 +1,4 @@
-"""Shared SQLite support for the API and MCP integration tests."""
+"""Shared SQLite support for the API, MCP and chat integration tests."""
 
 from datetime import datetime, timezone
 

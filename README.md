@@ -1,6 +1,8 @@
 # Twiggy Genie
 
-Genie is a planned chat-based food ordering app for Twiggy. A user can ask for food matching a budget, diet, allergy restrictions, and delivery time. Genie will find suitable items, show a cart preview, and wait for explicit confirmation before ordering.
+Genie is Twiggy's conversational food ordering backend. Users can search by budget, diet, allergens and delivery time, edit a cart, review an order and approve checkout through `POST /api/chat`.
+
+**Phase 6 adds the LangGraph agent.** The [Phase 6 guide](docs/phase-6.md) includes a runnable PowerShell conversation, a request flow diagram, the approval rules and tests. The local English parser works without a model key. Set both `GEMINI_API_KEY` and `GEMINI_MODEL` for optional Gemini search parsing. Run one backend worker because conversation memory lives in the process.
 
 **Phase 5 exposes authenticated MCP tools for the Phase 3 and 4 Commerce flows.** See the [Phase 5 guide](docs/phase-5.md) for the connection, file wiring, local use, and verification. The [Phase 4 completion summary](docs/phase-4-completed.md) and [order API walkthrough](docs/order-api.md) explain checkout and order behavior.
 
@@ -9,19 +11,19 @@ Genie is a planned chat-based food ordering app for Twiggy. A user can ask for f
 | Component | Technology |
 | --- | --- |
 | Website | React with JavaScript (initialized) |
-| Commerce API | Python + FastAPI (`/health` implemented) |
-| Agent | Python + LangGraph, with Gemini as the proposed model |
+| Commerce API | Python + FastAPI |
+| Agent | Python + LangGraph, with optional Gemini structured extraction |
 | MCP server | Official MCP Python SDK, Streamable HTTP at `/mcp` |
 | Database | PostgreSQL, with Supabase as the proposed host |
 | Database migrations | SQLAlchemy + Alembic |
 
-The backend will be a **modular monolith**: one Python application with separate modules for authentication, commerce, MCP, and the agent. Genie will call the same MCP tools exposed to external assistants. The commerce layer will enforce all ordering rules.
+One Python application hosts authentication, Commerce, MCP and the agent. Genie calls the same authenticated MCP tools exposed to external assistants. Commerce enforces the ordering rules.
 
 ## Project structure
 
 ```text
 Twiggy/
-|-- backend/          # FastAPI Commerce API and MCP server
+|-- backend/          # FastAPI Commerce API, MCP server and Genie agent
 |-- frontend/         # React JavaScript application
 |-- evals/            # Future intent evaluations
 |-- docs/            # Planning and architecture notes
@@ -190,7 +192,7 @@ The dataset has been downloaded, extracted, and documented in [docs/data.md](doc
 3. **Commerce:** search, menus, cart editing, ETA calculation, and policy enforcement.
 4. **Checkout:** expiring confirmations, duplicate-order prevention, high-value approval, and the order simulator.
 5. **MCP:** expose the eight tools and authenticate requests. The transport integration test is complete; Inspector remains a manual check.
-6. **Agent:** LangGraph conversations, natural-language constraints, clarification, multi-turn edits, and explicit checkout approval.
+6. **[Agent](docs/phase-6.md)** covers LangGraph conversations, natural-language constraints, clarification, multi-turn edits and explicit checkout approval.
 7. **Website:** streaming chat, readable tool calls, a live cart, and order tracking.
 8. **Evaluation and deployment:** run at least 25 supplied intents end to end, publish honest metrics, complete `ARCHITECTURE.md`, and deploy the demo.
 
@@ -202,7 +204,7 @@ The ordering policy is recorded in [docs/ordering-rules.md](docs/ordering-rules.
 
 ## Evaluation status
 
-Not run. The future evaluation report will include task success, constraint violations, average tool calls, latency, and model cost. No success rate is claimed at this stage.
+Phase 6 tests exercise the first 13 supplied requests against the seeded catalogue. The Phase 8 evaluation will measure task success, constraint violations, average tool calls, latency and model cost.
 
 ## GitHub handoff
 
