@@ -97,17 +97,21 @@ class CheckoutService:
             expires_at=confirmation.expires_at.isoformat(),
             requires_extra_confirmation=response.total_paise > HIGH_VALUE_PAISE)
 
-    def _validate(self, cart: Cart, confirmation_id: str, high_value_approved: bool):
+    def _unexpired_confirmation(self, user_id: str, confirmation_id: str) -> CheckoutConfirmation:
         confirmation = self.db.scalar(select(CheckoutConfirmation).where(
             CheckoutConfirmation.id == confirmation_id,
-            CheckoutConfirmation.user_id == cart.user_id
+            CheckoutConfirmation.user_id == user_id
         ).with_for_update().execution_options(populate_existing=True))
         if confirmation is None:
             raise CommerceError(Code.CONFIRMATION_INVALID, "Confirmation not found", status_code=404)
-        if confirmation.consumed_at is not None:
-            raise CommerceError(Code.CONFIRMATION_ALREADY_USED, "Confirmation has already been used")
         if as_utc(self.clock()) >= as_utc(confirmation.expires_at):
             raise CommerceError(Code.CONFIRMATION_EXPIRED, "Request a new checkout preview")
+        return confirmation
+
+    def _validate(self, cart: Cart, confirmation_id: str, high_value_approved: bool):
+        confirmation = self._unexpired_confirmation(cart.user_id, confirmation_id)
+        if confirmation.consumed_at is not None:
+            raise CommerceError(Code.CONFIRMATION_ALREADY_USED, "Confirmation has already been used")
         response, _ = self._review(cart, confirmation)
         # Acquiring the state locks may have waited beyond the expiry boundary.
         if as_utc(self.clock()) >= as_utc(confirmation.expires_at):
@@ -142,6 +146,7 @@ class CheckoutService:
         if previous:
             if previous.request_snapshot != request.model_dump():
                 raise CommerceError(Code.IDEMPOTENCY_CONFLICT, "Key already used for another request", status_code=409)
+            self._unexpired_confirmation(user_id, request.confirmation_id)
             # Replay the original receipt even if tracking has since advanced.
             return PlaceOrderOutput(order=order_response(previous, status="PLACED"))
 

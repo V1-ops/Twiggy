@@ -6,9 +6,10 @@ from ..mcp.contracts import Diet
 
 _ALLERGEN_ALIASES = {
     "peanuts": "peanut", "tree nuts": "tree_nut", "tree nut": "tree_nut",
-    "tree_nuts": "tree_nut", "nuts": "nut", "eggs": "egg",
+    "tree_nuts": "tree_nut", "tree-nut": "tree_nut", "tree-nuts": "tree_nut",
+    "milk": "dairy", "eggs": "egg",
     "soybeans": "soy", "soya": "soy", "sesame seeds": "sesame",
-    "shellfish": "shellfish", "prawns": "shellfish", "shrimp": "shellfish",
+    "prawn": "shellfish", "prawns": "shellfish", "shrimp": "shellfish",
 }
 
 
@@ -16,7 +17,10 @@ def normalize_allergens(values: Iterable[str]) -> list[str]:
     normalized = set()
     for value in values:
         name = value.strip().casefold()
-        if name:
+        if name in {"nut", "nuts"}:
+            # Treat a broad nut restriction (including legacy cart tags) as both categories.
+            normalized.update(("peanut", "tree_nut"))
+        elif name:
             normalized.add(_ALLERGEN_ALIASES.get(name, name))
     return sorted(normalized)
 

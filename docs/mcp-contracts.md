@@ -96,7 +96,7 @@ Status: **implemented in Phase 5**. These contracts describe the interface betwe
 
 **Input:** `confirmation_id: string` (**required**); `high_value_approved: boolean` (optional, default false); `idempotency_key: string` (**required**, client-generated unique key for this placement).
 
-**Output:** `{ order: Order }`. A retry with the same user, key, and request returns the original result; reuse with different inputs fails.
+**Output:** `{ order: Order }`. An identical retry returns the original receipt while the confirmation is unexpired. An expired confirmation returns `CONFIRMATION_EXPIRED`. Reusing the key with different inputs returns `IDEMPOTENCY_CONFLICT`.
 
 **Validation/errors:** `CONFIRMATION_INVALID`, `CONFIRMATION_EXPIRED`, `CONFIRMATION_ALREADY_USED`, `CONFIRMATION_STALE`, `HIGH_VALUE_CONFIRMATION_REQUIRED`, `IDEMPOTENCY_CONFLICT`, plus the eligibility errors from preview and common errors. Check user ownership, expiry, all bound state, and rules again; consume the confirmation and create the order atomically. A confirmation from another user returns `CONFIRMATION_INVALID`.
 

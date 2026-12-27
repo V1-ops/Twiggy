@@ -97,7 +97,7 @@ sequenceDiagram
     C->>R: POST /api/orders with confirmation ID and retry key
     R->>S: place_order(user.id, payload)
     S->>D: Lock owner and check for a previous order
-    alt Matching retry
+    alt Matching retry with an unexpired confirmation
         S-->>R: Return saved order
         R-->>C: Same order ID
     else New valid placement
@@ -208,15 +208,16 @@ keep it for retries of the same request.
 
 `CheckoutService.place_order()` takes the owner lock and checks for an order
 with the same owner and key **before** checking whether the confirmation
-has been consumed. This lets a client recover the original order after a
-lost response.
+has been consumed. The original receipt is available through a retry until
+the confirmation expires. After expiry, use order history to find the result.
 
 | Request after a successful placement | Result |
 |---|---|
-| Same user, same key and same validated payload | `order_response()` reconstructs the result from the saved order and purchased items. |
+| Same user, same key and same payload, unexpired confirmation | `order_response()` reconstructs the result from the saved order and purchased items. |
 | Same user and key, different payload | HTTP 409 `IDEMPOTENCY_CONFLICT` |
-| New key, same consumed confirmation | HTTP 422 `CONFIRMATION_ALREADY_USED` |
-| New key, another preview of the old cart | HTTP 422 `CONFIRMATION_STALE` |
+| Identical retry or new key, expired confirmation | HTTP 422 `CONFIRMATION_EXPIRED` |
+| New key, same consumed and unexpired confirmation | HTTP 422 `CONFIRMATION_ALREADY_USED` |
+| New key, another unexpired preview of the old cart | HTTP 422 `CONFIRMATION_STALE` |
 
 For a new request, `_validate()` requires `consumed_at` to be empty. After all
 checks pass, `_consume()` records the UTC time. `place_order()` creates the
@@ -282,7 +283,7 @@ In [test_checkout.py](../tests/test_checkout.py), start with these tests.
 | `test_preview_persists_recalculated_snapshot_and_expiry` | Fresh prices, a saved address and the ten-minute lifetime. |
 | `test_expiry_is_checked_after_loading_state` | A preview can expire while locks are being acquired. |
 | `test_changed_checkout_state_invalidates_preview` | Price, profile, address and availability changes invalidate the saved quote. |
-| `test_placement_consumes_once_and_retries_return_original` | Ownership, single use, stale sibling previews and retry behavior. |
+| `test_placement_consumes_once_and_replays_only_until_expiry` | Ownership, single use, stale sibling previews and the retry expiry boundary. |
 | `test_placement_rollback_after_consumption` | A failed commit leaves the cart and confirmation usable. |
 | `test_placement_approval` | The ₹2,000 boundary, refusal without approval and success with a boolean approval. |
 

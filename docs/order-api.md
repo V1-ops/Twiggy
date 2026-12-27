@@ -32,10 +32,12 @@ ten-minute expiry and how changes to prices, addresses or cart contents
 invalidate the preview.
 
 If the connection drops after placement, resend the identical request with
-the same key. The API returns the original PLACED receipt, even after delivery
-or cancellation. Use tracking for current status. A different payload with
-that key returns HTTP 409 `IDEMPOTENCY_CONFLICT`. A new key with a consumed
-confirmation returns HTTP 422 `CONFIRMATION_ALREADY_USED`.
+the same key before the preview expires. The API returns the original PLACED
+receipt. Once the preview expires, the API returns HTTP 422
+`CONFIRMATION_EXPIRED` for the retry. Use order history to check the outcome.
+A different payload with that key returns HTTP 409 `IDEMPOTENCY_CONFLICT`.
+A new key with a consumed, unexpired confirmation returns HTTP 422
+`CONFIRMATION_ALREADY_USED`.
 
 ## Watch the order progress
 

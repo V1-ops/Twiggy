@@ -1,12 +1,16 @@
 """MCP Streamable HTTP integration with a temporary Commerce database."""
 
 import json
+from datetime import datetime
+from functools import partial
 
 import httpx
 import pytest
 
 from backend.auth import create_access_token
+from backend.commerce.checkout import CheckoutService
 from backend.main import app
+from backend.mcp import gateway
 
 
 def request(method, params=None, request_id=1):
@@ -20,7 +24,26 @@ async def rpc(client, method, params=None, request_id=1):
 
 
 @pytest.mark.asyncio
-async def test_mcp_full_flow_and_identity(mcp_db):
+async def test_hosted_mcp_allows_configured_hosts_and_origins(mcp_db, monkeypatch):
+    monkeypatch.setenv("MCP_ALLOWED_HOSTS", "api.example.com, alternate.example.com")
+    monkeypatch.setenv("MCP_ALLOWED_ORIGINS", "https://app.example.com")
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="https://alternate.example.com") as client:
+            payload = request("tools/list")
+            assert (await client.post("/mcp", json=payload)).status_code == 401
+            client.headers["Authorization"] = "Bearer " + create_access_token("U1")
+            assert "tools" in (await rpc(client, "tools/list"))["result"]
+            client.headers["Origin"] = "https://app.example.com"
+            assert "tools" in (await rpc(client, "tools/list"))["result"]
+            blocked_origin = await client.post("/mcp", json=payload, headers={"Origin": "https://unknown.example.com"})
+            assert blocked_origin.status_code == 403
+            blocked_host = await client.post("/mcp", json=payload, headers={"Host": "unknown.example.com"})
+            assert blocked_host.status_code == 421
+
+
+@pytest.mark.asyncio
+async def test_mcp_full_flow_and_identity(mcp_db, monkeypatch):
     async with app.router.lifespan_context(app):
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1:8000") as client:
@@ -78,6 +101,14 @@ async def test_mcp_full_flow_and_identity(mcp_db):
             reused = await call("place_order", confirmation_id=preview["confirmation_id"],
                                 idempotency_key="new-order-001")
             assert json.loads(reused["content"][0]["text"])["code"] == "CONFIRMATION_ALREADY_USED"
+
+            with monkeypatch.context() as clock:
+                expires_at = datetime.fromisoformat(preview["expires_at"])
+                clock.setattr(gateway, "CheckoutService", partial(CheckoutService, clock=lambda: expires_at))
+                retry = await call("place_order", confirmation_id=preview["confirmation_id"],
+                                   idempotency_key="test-order-001")
+                assert retry["isError"] is True
+                assert retry["structuredContent"]["error"]["code"] == "CONFIRMATION_EXPIRED"
 
             data(await call("add_to_cart", restaurant_id="R1", dish_id="D1", quantity=0))
             data(await call("add_to_cart", restaurant_id="R1", dish_id="D2", quantity=1))

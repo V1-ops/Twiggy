@@ -22,7 +22,7 @@ from .checkout_routes import router as checkout_router
 from .order_routes import router as order_router
 from .chat_routes import router as chat_router
 from .diagnostics import REQUEST_ID_HEADER, RequestLoggingMiddleware, configure_logging
-from .mcp.server import bearer_user, create_mcp_server
+from .mcp.server import bearer_user, create_mcp_http_app, create_mcp_server
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +33,7 @@ async def lifespan(app: FastAPI):
     app.state.chats = {}
     # A fresh manager is needed for each startup (including repeated TestClient runs).
     mcp = create_mcp_server()
-    mcp_mount.app = mcp.streamable_http_app(stateless_http=True, json_response=True)
+    mcp_mount.app = create_mcp_http_app(mcp)
     async with mcp.session_manager.run():
         async with asyncio.TaskGroup() as chat_turns:
             app.state.chat_turns = chat_turns
@@ -117,6 +117,6 @@ async def health() -> HealthResponse:
     return HealthResponse(status="ok", service="twiggy-commerce-api")
 
 
-app.mount("/", create_mcp_server().streamable_http_app(stateless_http=True, json_response=True))
+app.mount("/", create_mcp_http_app(create_mcp_server()))
 mcp_mount = app.router.routes[-1]
 

@@ -112,7 +112,7 @@ The brief leaves the following details open. These are our chosen, testable poli
 - It is bound to the user, cart version, dish IDs, quantities, prices, fees, delivery address, and relevant restrictions.
 - Any cart, profile, address, price, availability, or fee change makes the confirmation stale.
 - A confirmation can be consumed only once.
-- `place_order` is transactional and idempotent. A retry with the same idempotency key returns the original order rather than creating a duplicate.
+- `place_order` is transactional and idempotent. An identical retry returns the original order while the confirmation is unexpired.
 - Orders above ₹2,000 require an additional explicit approval tied to the current preview, while still requiring the preview confirmation ID.
 
 ### Cancellation and simulation

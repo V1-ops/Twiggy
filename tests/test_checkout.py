@@ -190,8 +190,11 @@ def place(client, cid, key="checkout-001", **options):
         "confirmation_id": cid, "idempotency_key": key, **options})
 
 
-def test_placement_consumes_once_and_retries_return_original(setup_cart):
+def test_placement_consumes_once_and_replays_only_until_expiry(setup_cart, monkeypatch):
     client, db, current, users = setup_cart
+    now = NOW
+    monkeypatch.setattr("backend.checkout_routes.CheckoutService",
+                        lambda session: CheckoutService(session, clock=lambda: now))
     update(client, quantity=2)
     cid = preview(client).json()["confirmation_id"]
     other = preview(client).json()["confirmation_id"]
@@ -210,7 +213,11 @@ def test_placement_consumes_once_and_retries_return_original(setup_cart):
     assert place(client, other).status_code == 409
     db.get(Dish, "D1").price_paise = 12000
     db.commit()
+    now = NOW + timedelta(minutes=10) - timedelta(microseconds=1)
     assert place(client, cid).json() == response.json()
+    now += timedelta(microseconds=1)
+    assert place(client, cid).json()["error"]["code"] == "CONFIRMATION_EXPIRED"
+    assert place(client, cid, "checkout-002").json()["error"]["code"] == "CONFIRMATION_EXPIRED"
     saved = db.scalars(select(Order)).one()
     assert saved.delivery_address["id"] == "A1"
     assert [event.status for event in saved.events] == ["PLACED"]

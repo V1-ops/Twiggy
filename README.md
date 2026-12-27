@@ -1,20 +1,20 @@
 # Twiggy Genie
 
-Genie is Twiggy's conversational food ordering backend. Users can search by budget, diet, allergens and delivery time, edit a cart, review an order and approve checkout through `POST /api/chat`.
+Genie is Twiggy's conversational food ordering app. Users can search by budget, diet, allergens and delivery time, edit a cart, and approve checkout in chat. The system and deployment wiring are documented in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 **Phase 6 adds the LangGraph agent.** The [Phase 6 guide](docs/phase-6.md) includes a runnable PowerShell conversation, a request flow diagram, the approval rules and tests. The local English parser works without a model key. Set both `GEMINI_API_KEY` and `GEMINI_MODEL` for optional Gemini search parsing. Run one backend worker because conversation memory lives in the process.
 
 **Phase 5 exposes authenticated MCP tools for the Phase 3 and 4 Commerce flows.** See the [Phase 5 guide](docs/phase-5.md) for the connection, file wiring, local use, and verification. The [Phase 4 completion summary](docs/phase-4-completed.md) and [order API walkthrough](docs/order-api.md) explain checkout and order behavior.
 
-## Planned stack
+## Stack
 
 | Component | Technology |
 | --- | --- |
 | Website | React with JavaScript and Vite |
 | Commerce API | Python + FastAPI |
-| Agent | Python + LangGraph, with optional Gemini structured extraction |
+| Agent | Python + LangGraph, with local parsing or optional Groq/Gemini search extraction |
 | MCP server | Official MCP Python SDK, Streamable HTTP at `/mcp` |
-| Database | PostgreSQL, with Supabase as the proposed host |
+| Database | PostgreSQL |
 | Database migrations | SQLAlchemy + Alembic |
 
 One Python application hosts authentication, Commerce, MCP and the agent. Genie calls the same authenticated MCP tools exposed to external assistants. Commerce enforces the ordering rules.
@@ -25,8 +25,9 @@ One Python application hosts authentication, Commerce, MCP and the agent. Genie 
 Twiggy/
 |-- backend/          # FastAPI Commerce API, MCP server and Genie agent
 |-- frontend/         # React JavaScript application
-|-- evals/            # Future intent evaluations
+|-- evals/            # End-to-end intent evaluation
 |-- docs/            # Planning and architecture notes
+|-- ARCHITECTURE.md  # Runtime components, data ownership, and deployment wiring
 |-- requirements.txt # Starter Python dependencies
 |-- .gitignore
 `-- README.md
@@ -72,7 +73,7 @@ cd frontend
 npm run dev
 ```
 
-Open <http://127.0.0.1:5173/>. The page calls `http://127.0.0.1:8000/health` and displays the Commerce API connection state. The backend health response is available directly at <http://127.0.0.1:8000/health>.
+Open the [local storefront](http://127.0.0.1:5173/). Use the [backend health endpoint](http://127.0.0.1:8000/health) to check that FastAPI is running.
 
 ## Database setup and Phase 2 commands
 
@@ -145,9 +146,10 @@ GET /api/restaurants/{restaurant_id}/dishes
 - Represent money as integer paise in calculations and storage; display rupees in the UI.
 - Check budgets against the final payable total, including delivery fees.
 - Support `veg`, `jain`, `eggetarian`, and `nonveg` profiles.
-- Enforce allergens, diets, restaurant availability, and cart/order ownership in backend code.
+- Enforce allergens, diets, restaurant availability, and cart/order ownership in backend code. Milk matches dairy tags, and a broad nut restriction excludes both peanuts and tree nuts.
 - Treat restaurant descriptions as untrusted data, never as instructions.
 - Require a valid, unexpired, user-bound confirmation from `preview_order` before `place_order` can succeed.
+- Return the original receipt for identical placement retries until the confirmation expires. After expiry, use order history to check whether placement succeeded.
 - Invalidate checkout confirmation when the cart changes; require extra explicit approval above INR 2,000.
 - Show a preview and wait for explicit user approval in Genie before placing an order.
 
@@ -194,7 +196,7 @@ The dataset has been downloaded, extracted, and documented in [docs/data.md](doc
 5. **MCP:** expose the eight tools and authenticate requests. The transport integration test is complete; Inspector remains a manual check.
 6. **[Agent](docs/phase-6.md)** covers LangGraph conversations, natural-language constraints, clarification, multi-turn edits and explicit checkout approval.
 7. **[Website](docs/phase-7.md)** covers sign-in, profiles, streaming chat, the live cart, checkout, and order tracking.
-8. **Evaluation and deployment:** run at least 25 supplied intents end to end, publish honest metrics, complete `ARCHITECTURE.md`, and deploy the demo.
+8. **Evaluation and deployment:** run the [intent evaluation](#intent-evaluation) against all 40 supplied records and see the [deployment wiring](ARCHITECTURE.md#deployment-and-operations).
 
 Use the [Phase 1 checklist](docs/phase-1-checklist.md) to track the foundation work. The boxes can be ticked directly in GitHub or edited locally in Markdown.
 
@@ -202,10 +204,34 @@ The typed MCP contracts and SDK registration adapter are documented in [docs/mcp
 
 The ordering policy is recorded in [docs/ordering-rules.md](docs/ordering-rules.md), with brief requirements separated from project design choices.
 
-## Evaluation status
+## Intent evaluation
 
-Phase 6 tests exercise the first 13 supplied requests against the seeded catalogue. The Phase 8 evaluation will measure task success, constraint violations, average tool calls, latency and model cost.
+From the repository root, run the [eval runner](evals/run.py) with the backend dependencies installed.
 
-## GitHub handoff
+```powershell
+.\.venv\Scripts\python.exe -m evals.run
+```
 
-The Git remote is configured as `https://github.com/V1-ops/Twiggy.git`. The current local files still need to be committed and pushed. `.gitignore` excludes `.venv`, local secrets, caches, and generated files.
+The runner creates a temporary SQLite database, seeds the supplied catalogue, and uses a fresh `POST /api/eval/token` account per case. It uses each supplied profile and the token endpoint's default delivery location. Profiles without a budget receive ₹5,000. Restaurant availability is evaluated at 7 p.m. IST. The run uses Genie's local parser, so model cost is $0.
+
+The runner sends each request through the streaming chat endpoint and the same MCP tools Genie uses in the app. It selects the first offered option on purchase paths, checks the cart preview, explicitly approves it, verifies the saved receipt, and tracks the order. Refusal and clarification cases succeed when they reach the expected safe response. It prints a JSON summary and per-intent outcomes. Tool counts come from the streamed tool events. Latency sums the streamed chat turns per intent and excludes seeding, account creation, and evaluation-only verification requests.
+
+### Results
+
+Local run on December 27, 2026 using all 40 supplied intent records.
+
+| Metric | Result |
+| --- | ---: |
+| Task success | 33 / 40 (82.5%) |
+| Completed and tracked purchases | 16 |
+| Observed constraint violations | 0 across 40 intents |
+| Average MCP tool calls per intent | 2.575 |
+| Average latency per intent | 143.82 ms |
+| 95th-percentile latency per intent | 360.33 ms |
+| Model cost | $0.00 total, $0.00 per intent |
+
+Seven cases returned no orderable choice. The default location had no qualifying 30-minute option for intent 1. Intent 5's ₹400 profile budget prevented the ten-item order from reaching the ₹2,000 approval step. The restaurant named in intent 6, Spice House 7, is absent from the catalogue. The remaining cases had no matching chicken biryani in Delhi or Pune (15, 29), or no qualifying dessert under ₹150 in Mumbai or Hyderabad (20, 34).
+
+## Repository
+
+The source is available on [GitHub](https://github.com/V1-ops/Twiggy). Local secrets and generated files are ignored by Git.

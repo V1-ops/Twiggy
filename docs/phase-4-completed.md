@@ -40,7 +40,8 @@ not trigger the extra approval check.
 The placement transaction consumes the confirmation, writes the order and its
 item snapshots, appends the PLACED event, and clears the cart. A failure rolls
 back all those changes. Retrying an identical request with the same owner and
-idempotency key returns the original placement receipt. Reusing that key with
+idempotency key returns the original placement receipt until the confirmation
+expires. Reusing that key with
 different input raises `IDEMPOTENCY_CONFLICT`. A unique database constraint
 also protects the owner and key pair.
 

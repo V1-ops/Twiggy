@@ -132,6 +132,26 @@ def test_diet_allergens_and_saved_restrictions(setup_cart):
     assert profile.default_address_id == "A1"  # Untrusted descriptions cannot change the address.
 
 
+@pytest.mark.parametrize("saved,tag", [("milk", "dairy"), ("nuts", "peanut"), ("nut", "tree_nut")])
+def test_allergen_aliases_block_cart_updates_and_checkout(setup_cart, saved, tag):
+    client, db, _, _ = setup_cart
+    db.get(Dish, "D1").allergens = [tag]
+    profile = db.get(Profile, "U1")
+    profile.allergens = [saved]
+    db.commit()
+    assert update(client).json()["error"]["code"] == "ALLERGEN_CONFLICT"
+
+    profile.allergens = []
+    db.commit()
+    assert update(client, exclude_allergens=[saved]).json()["error"]["code"] == "ALLERGEN_CONFLICT"
+    assert update(client).status_code == 200
+
+    profile.allergens = [saved]
+    db.commit()
+    preview = client.post("/api/checkout/preview", json={})
+    assert preview.json()["error"]["code"] == "ALLERGEN_CONFLICT"
+
+
 def test_budget_includes_delivery_and_failed_edits_preserve_version(setup_cart):
     client, db, _, _ = setup_cart
     db.get(Profile, "U1").default_budget_paise = 14000

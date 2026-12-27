@@ -3,14 +3,17 @@
 from collections.abc import Mapping
 import json
 import logging
+import os
 from typing import Awaitable, TypeVar
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import CallToolResult, TextContent
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import select
+from starlette.applications import Starlette
 
 from ..auth import decode_access_token
 from ..db import SessionLocal
@@ -68,6 +71,19 @@ def bearer_user(headers: Mapping[str, str] | None) -> str:
         if db.scalar(select(User.id).where(User.id == user_id)) is None:
             raise PermissionError("Invalid or expired access token")
     return user_id
+
+
+def create_mcp_http_app(server: MCPServer) -> Starlette:
+    """Extend the SDK's loopback allowlists with explicitly configured deployment values."""
+    hosts = os.getenv("MCP_ALLOWED_HOSTS", "").split(",")
+    origins = os.getenv("MCP_ALLOWED_ORIGINS", "").split(",")
+    security = TransportSecuritySettings(
+        allowed_hosts=["127.0.0.1:*", "localhost:*", "[::1]:*",
+                       *(host.strip() for host in hosts if host.strip())],
+        allowed_origins=["http://127.0.0.1:*", "http://localhost:*", "http://[::1]:*",
+                         *(origin.strip() for origin in origins if origin.strip())],
+    )
+    return server.streamable_http_app(stateless_http=True, json_response=True, transport_security=security)
 
 
 def create_mcp_server(handlers: MCPToolHandlers | None = None) -> MCPServer:

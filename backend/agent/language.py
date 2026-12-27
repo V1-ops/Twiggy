@@ -104,15 +104,11 @@ def parse_search(text: str) -> Search:
         values["quantity"] = number(quantity[1])
         text = text.replace(quantity[0], " ", 1)
 
-    tag = r"(?:tree nuts?|peanuts?|nuts|shellfish|eggs?|dairy|soy|gluten|sesame|milk|fish|prawns?|shrimp)"
+    tag = r"(?:tree[ _-]nuts?|peanuts?|nuts?|shellfish|eggs?|dairy|soy|gluten|sesame|milk|fish|prawns?|shrimp)"
     tags = []
 
     def exclude(match):
-        for name in re.findall(tag, match[1] or match[2]):
-            if name == "nuts":
-                tags.extend(["peanut", "tree_nut"])
-            else:
-                tags.append({"milk": "dairy", "prawn": "shellfish"}.get(name, name))
+        tags.extend(re.findall(tag, match[1] or match[2]))
         return " "
 
     exclusions = rf"{tag}(?:\s*(?:,|and|or)\s*{tag})*"
