@@ -10,7 +10,7 @@ Genie is Twiggy's conversational food ordering backend. Users can search by budg
 
 | Component | Technology |
 | --- | --- |
-| Website | React with JavaScript (initialized) |
+| Website | React with JavaScript and Vite |
 | Commerce API | Python + FastAPI |
 | Agent | Python + LangGraph, with optional Gemini structured extraction |
 | MCP server | Official MCP Python SDK, Streamable HTTP at `/mcp` |
@@ -193,7 +193,7 @@ The dataset has been downloaded, extracted, and documented in [docs/data.md](doc
 4. **Checkout:** expiring confirmations, duplicate-order prevention, high-value approval, and the order simulator.
 5. **MCP:** expose the eight tools and authenticate requests. The transport integration test is complete; Inspector remains a manual check.
 6. **[Agent](docs/phase-6.md)** covers LangGraph conversations, natural-language constraints, clarification, multi-turn edits and explicit checkout approval.
-7. **Website:** streaming chat, readable tool calls, a live cart, and order tracking.
+7. **[Website](docs/phase-7.md)** covers sign-in, profiles, streaming chat, the live cart, checkout, and order tracking.
 8. **Evaluation and deployment:** run at least 25 supplied intents end to end, publish honest metrics, complete `ARCHITECTURE.md`, and deploy the demo.
 
 Use the [Phase 1 checklist](docs/phase-1-checklist.md) to track the foundation work. The boxes can be ticked directly in GitHub or edited locally in Markdown.

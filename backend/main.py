@@ -1,9 +1,13 @@
 """Twiggy Commerce API application entry point."""
 
+import asyncio
+import logging
 import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from starlette.responses import JSONResponse
@@ -17,17 +21,24 @@ from .cart_routes import router as cart_router
 from .checkout_routes import router as checkout_router
 from .order_routes import router as order_router
 from .chat_routes import router as chat_router
+from .diagnostics import REQUEST_ID_HEADER, RequestLoggingMiddleware, configure_logging
 from .mcp.server import bearer_user, create_mcp_server
+
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    configure_logging()
     app.state.chats = {}
     # A fresh manager is needed for each startup (including repeated TestClient runs).
     mcp = create_mcp_server()
     mcp_mount.app = mcp.streamable_http_app(stateless_http=True, json_response=True)
     async with mcp.session_manager.run():
-        yield
+        async with asyncio.TaskGroup() as chat_turns:
+            app.state.chat_turns = chat_turns
+            logger.info("event=api_started")
+            yield
 
 
 class MCPBearerMiddleware:
@@ -41,6 +52,7 @@ class MCPBearerMiddleware:
             try:
                 bearer_user(headers)
             except PermissionError:
+                logger.warning("event=mcp_http_auth_rejected")
                 await JSONResponse({"detail": "Bearer token required or invalid"},
                                    status_code=401)(scope, receive, send)
                 return
@@ -59,6 +71,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.add_middleware(MCPBearerMiddleware)
+app.add_middleware(RequestLoggingMiddleware)
 
 cors_origins = [
     origin.strip()
@@ -75,9 +88,17 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=[REQUEST_ID_HEADER],
 )
 
 app.add_exception_handler(CommerceError, commerce_error_handler)
+
+
+@app.exception_handler(RequestValidationError)
+async def log_request_validation(request, exc: RequestValidationError):
+    logger.warning("event=request_validation_failed errors=%d", len(exc.errors()))
+    return await request_validation_exception_handler(request, exc)
+
 
 app.include_router(auth_router)
 app.include_router(profile_router)

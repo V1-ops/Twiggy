@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 import json
+import logging
 from typing import Awaitable, TypeVar
 
 from mcp.server import MCPServer
@@ -13,6 +14,7 @@ from sqlalchemy import select
 
 from ..auth import decode_access_token
 from ..db import SessionLocal
+from ..diagnostics import error_origin
 from ..models import User
 from ..commerce.errors import CommerceError
 from .contracts import (
@@ -25,25 +27,31 @@ from .contracts import (
 from .handlers import MCPToolHandlers
 
 Output = TypeVar("Output", bound=BaseModel)
+logger = logging.getLogger(__name__)
 
 
 def validated(model: type[Output], **values) -> Output:
     try:
         return model(**values)
     except ValidationError as exc:
-        raise ToolError(json.dumps({"code": "INVALID_INPUT", "message": str(exc), "details": {}})) from exc
+        logger.warning("event=mcp_input_rejected model=%s errors=%d", model.__name__, exc.error_count())
+        raise ToolError(json.dumps({"code": "INVALID_INPUT", "message": "Invalid tool arguments", "details": {}})) from exc
 
 
-async def commerce_result(operation: Awaitable[Output]) -> Output | CallToolResult:
+async def commerce_result(tool_name: str, operation: Awaitable[Output]) -> Output | CallToolResult:
     """Return domain failures through the MCP tool-error channel."""
     try:
         return await operation
     except CommerceError as exc:
+        logger.info("event=mcp_commerce_rejected tool=%s code=%s", tool_name, exc.error.code)
         error = exc.error.model_dump(mode="json")
         return CallToolResult(
             content=[TextContent(type="text", text=exc.error.model_dump_json())],
             structured_content={"error": error}, is_error=True,
         )
+    except Exception as exc:
+        logger.error("event=mcp_commerce_failed tool=%s %s", tool_name, error_origin(exc))
+        raise ToolError("Tool execution failed") from None
 
 
 def bearer_user(headers: Mapping[str, str] | None) -> str:
@@ -86,14 +94,14 @@ def create_mcp_server(handlers: MCPToolHandlers | None = None) -> MCPServer:
             max_total_exclusive_paise=max_total_exclusive_paise,
             min_rating=min_rating, max_delivery_minutes=max_delivery_minutes,
             open_only=open_only, limit=limit)
-        return await commerce_result(handlers.search_restaurants(bearer_user(ctx.headers), request))
+        return await commerce_result("search_restaurants", handlers.search_restaurants(bearer_user(ctx.headers), request))
 
     @mcp.tool()
     async def get_menu(ctx: Context, restaurant_id: str, diet: Diet | None = None,
                        exclude_allergens: list[str] | None = None) -> GetMenuOutput:
         request = validated(GetMenuInput, restaurant_id=restaurant_id, diet=diet,
                                exclude_allergens=exclude_allergens or [])
-        return await commerce_result(handlers.get_menu(bearer_user(ctx.headers), request))
+        return await commerce_result("get_menu", handlers.get_menu(bearer_user(ctx.headers), request))
 
     @mcp.tool()
     async def add_to_cart(ctx: Context, restaurant_id: str, dish_id: str, quantity: int,
@@ -104,31 +112,31 @@ def create_mcp_server(handlers: MCPToolHandlers | None = None) -> MCPServer:
         request = validated(AddToCartInput, restaurant_id=restaurant_id, dish_id=dish_id, quantity=quantity,
             replace_dish_id=replace_dish_id, exclude_allergens=exclude_allergens or [],
             budget_paise=budget_paise, budget_is_exclusive=budget_is_exclusive)
-        return await commerce_result(handlers.add_to_cart(bearer_user(ctx.headers), request))
+        return await commerce_result("add_to_cart", handlers.add_to_cart(bearer_user(ctx.headers), request))
 
     @mcp.tool()
     async def view_cart(ctx: Context) -> ViewCartOutput:
-        return await commerce_result(handlers.view_cart(bearer_user(ctx.headers), ViewCartInput()))
+        return await commerce_result("view_cart", handlers.view_cart(bearer_user(ctx.headers), ViewCartInput()))
 
     @mcp.tool()
     async def preview_order(ctx: Context) -> PreviewOrderOutput:
-        return await commerce_result(handlers.preview_order(bearer_user(ctx.headers), PreviewOrderInput()))
+        return await commerce_result("preview_order", handlers.preview_order(bearer_user(ctx.headers), PreviewOrderInput()))
 
     @mcp.tool()
     async def place_order(ctx: Context, confirmation_id: str, idempotency_key: str,
                           high_value_approved: bool = False) -> PlaceOrderOutput:
         request = validated(PlaceOrderInput, confirmation_id=confirmation_id,
             idempotency_key=idempotency_key, high_value_approved=high_value_approved)
-        return await commerce_result(handlers.place_order(bearer_user(ctx.headers), request))
+        return await commerce_result("place_order", handlers.place_order(bearer_user(ctx.headers), request))
 
     @mcp.tool()
     async def track_order(ctx: Context, order_id: str) -> TrackOrderOutput:
-        return await commerce_result(handlers.track_order(bearer_user(ctx.headers),
+        return await commerce_result("track_order", handlers.track_order(bearer_user(ctx.headers),
             validated(TrackOrderInput, order_id=order_id)))
 
     @mcp.tool()
     async def cancel_order(ctx: Context, order_id: str, reason: str | None = None) -> CancelOrderOutput:
-        return await commerce_result(handlers.cancel_order(bearer_user(ctx.headers),
+        return await commerce_result("cancel_order", handlers.cancel_order(bearer_user(ctx.headers),
             validated(CancelOrderInput, order_id=order_id, reason=reason)))
 
     return mcp

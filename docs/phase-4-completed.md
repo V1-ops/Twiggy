@@ -106,10 +106,11 @@ and cross-user confirmations, changed carts, prices and addresses, the
 cutoffs, and Phase 3 regressions. One opt-in PostgreSQL test was skipped by
 the local command.
 
-The separate PostgreSQL run passed **six tests**. It covered concurrent
+The separate PostgreSQL concurrency and catalogue run passed **five tests**.
+It covered concurrent
 placement with the same and different retry keys, concurrent cart writes,
 and reads of the seeded catalogue. The migration integration run passed
-**two tests**, including an isolated PostgreSQL schema test for upgrade,
+**two tests**, one on SQLite and one in an isolated PostgreSQL schema for upgrade,
 downgrade, placement, replay, and persisted delivery history. Its test schema
 and records were rolled back.
 

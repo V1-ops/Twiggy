@@ -12,6 +12,14 @@ from .delivery import DELIVERY_FEE_PAISE, estimate_minutes, restaurant_is_open, 
 from .search import SearchFilters
 
 
+CATALOGUE_CITY_ALIASES = dict.fromkeys(
+    ("central delhi", "east delhi", "north delhi", "north east delhi",
+     "north west delhi", "shahdara", "south delhi", "south east delhi",
+     "south west delhi", "west delhi", "new delhi"),
+    "Delhi",
+)
+
+
 class CommerceService:
     def __init__(self, db: Session):
         self.catalogue = CatalogueRepository(db)
@@ -53,6 +61,7 @@ class CommerceService:
         city = filters.city or profile.city
         if not city:
             raise CommerceError(Code.CITY_REQUIRED, "Provide a city or save one in your profile")
+        city = CATALOGUE_CITY_ALIASES.get(" ".join(city.casefold().split()), city)
         address = (self.profiles.get_owned_address(user_id, profile.default_address_id)
                    if profile.default_address_id else None)
         has_location = address is not None and usable_coordinates(address.latitude, address.longitude)

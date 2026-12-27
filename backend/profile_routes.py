@@ -135,6 +135,8 @@ def create_address(payload: AddressCreate, user: User = Depends(get_current_user
         address.is_default = True
         profile = _get_profile(db, user.id)
         profile.default_address_id = address.id
+        if not profile.city:
+            profile.city = address.city
     db.add(address)
     db.commit()
     db.refresh(address)

@@ -1,9 +1,12 @@
 """Stable domain errors, independent of HTTP transport."""
 
+import logging
 from enum import StrEnum
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+
+logger = logging.getLogger(__name__)
 
 
 class CommerceErrorCode(StrEnum):
@@ -51,5 +54,6 @@ class CommerceError(Exception):
 
 
 async def commerce_error_handler(request: Request, exc: CommerceError) -> JSONResponse:
+    logger.warning("event=commerce_rejected code=%s status=%d", exc.error.code, exc.status_code)
     return JSONResponse(status_code=exc.status_code,
                         content=CommerceErrorResponse(error=exc.error).model_dump(mode="json"))

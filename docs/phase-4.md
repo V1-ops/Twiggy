@@ -318,7 +318,8 @@ to the agent/UI phases. This phase supplies the backend checks those clients use
 
 ## Verification
 
-The Phase 4 run passed 170 local cases and six PostgreSQL cases. The first
+The Phase 4 run passed 170 local cases and five PostgreSQL concurrency/catalogue
+cases. The first
 command skips the opt-in PostgreSQL migration test. The second runs the
 concurrency and seeded catalogue tests. The third runs the migration test in
 a temporary schema, verifies delivery history and placement replay, and rolls

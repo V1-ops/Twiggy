@@ -1,5 +1,6 @@
 """One LangGraph run handles one message. Human replies arrive on later runs."""
 
+import logging
 import re
 from datetime import datetime, timezone
 
@@ -7,9 +8,11 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 
 from ..commerce.rules import diet_compatible, matching_allergens
-from .language import NUMBER, Preferences, number, understand
+from .language import NUMBER, Preferences, number, parse_search, understand
 from .state import Option, Turn, money, respond, summary
 from .tools import CommerceTools
+
+logger = logging.getLogger(__name__)
 
 YES = {"yes", "yes please", "confirm", "i confirm", "yes place it", "yes, place it",
        "confirm order", "yes, place the order", "yes place the order", "approve"}
@@ -90,6 +93,11 @@ async def search(state: Turn, runtime: Runtime[CommerceTools]):
     chat.preferences.tighten(request)
     chat.quantity = request.quantity
     found = await runtime.context.call("search_restaurants", **filters.model_dump(exclude_none=True))
+    if not found.restaurants and request.query:
+        literal_query = parse_search(state["text"]).query
+        if literal_query and literal_query.casefold() != request.query.casefold():
+            filters.query = literal_query
+            found = await runtime.context.call("search_restaurants", **filters.model_dump(exclude_none=True))
     options = [Option(restaurant=row.name, dish=match.dish,
                       total_for_one_paise=match.final_total_paise, eta_minutes=match.estimated_delivery_minutes)
                for row in found.restaurants for match in row.matching_dishes
@@ -206,11 +214,14 @@ async def preview(state: Turn, runtime: Runtime[CommerceTools]):
         dish = item.dish
         if (not diet_compatible(dish.veg_type, dish.jain_friendly, prefs.diet)
                 or matching_allergens(dish.allergens, prefs.exclude_allergens)):
+            logger.info("event=checkout_preview_blocked reason=diet_or_allergen_constraint")
             return respond("blocked", "Your cart conflicts with the requested diet or allergens. Please edit it.", cart=cart)
     if prefs.over_budget(cart.total_paise):
+        logger.info("event=checkout_preview_blocked reason=budget_constraint")
         return respond("blocked", "The cart exceeds your requested budget.", cart=cart)
     if prefs.max_delivery_minutes and (cart.estimated_delivery_minutes is None or
                                        cart.estimated_delivery_minutes > prefs.max_delivery_minutes):
+        logger.info("event=checkout_preview_blocked reason=delivery_time_constraint")
         return respond("blocked", "The cart doesn't meet your delivery time. Please edit it.", cart=cart)
     chat.preview = review
     return respond("awaiting_approval", summary(cart) + "\nPlace this order? Reply yes or no.",
@@ -223,6 +234,7 @@ async def approve(state: Turn, runtime: Runtime[CommerceTools]):
     if not review:
         return respond("clarify", "Please request checkout to review your cart first.")
     if datetime.now(timezone.utc) >= datetime.fromisoformat(review.expires_at):
+        logger.info("event=checkout_approval_rejected reason=preview_expired")
         chat.clear_review()
         return respond("blocked", "Your preview expired. Request checkout again.", error_code="CONFIRMATION_EXPIRED")
     if not chat.awaiting_extra and text in EXTRA:

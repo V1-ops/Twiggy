@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -15,6 +16,7 @@ from .db import get_db
 from .models import Profile, User
 
 router = APIRouter(prefix="/api/auth", tags=["authentication"])
+logger = logging.getLogger(__name__)
 EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 
@@ -40,6 +42,7 @@ class AuthResponse(BaseModel):
 @router.post("/signup", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
 def signup(payload: Credentials, db: Session = Depends(get_db)) -> AuthResponse:
     if db.scalar(select(User).where(User.email == payload.email)) is not None:
+        logger.info("event=signup_rejected reason=duplicate_account")
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email is already registered")
 
     user = User(id=new_user_id(), email=payload.email, password_hash=hash_password(payload.password))
@@ -50,6 +53,7 @@ def signup(payload: Credentials, db: Session = Depends(get_db)) -> AuthResponse:
         db.commit()
     except IntegrityError as exc:
         db.rollback()
+        logger.warning("event=signup_rejected reason=database_constraint")
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email is already registered") from exc
     return AuthResponse(token=token, user_id=user.id)
 
@@ -58,6 +62,7 @@ def signup(payload: Credentials, db: Session = Depends(get_db)) -> AuthResponse:
 def login(payload: Credentials, db: Session = Depends(get_db)) -> AuthResponse:
     user = db.scalar(select(User).where(User.email == payload.email))
     if user is None or not verify_password(payload.password, user.password_hash):
+        logger.warning("event=login_rejected reason=invalid_credentials")
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
     return AuthResponse(token=create_access_token(user.id), user_id=user.id)
 

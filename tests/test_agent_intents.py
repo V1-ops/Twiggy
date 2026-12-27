@@ -32,6 +32,7 @@ def seeded_chat():
     with pytest.MonkeyPatch.context() as mp, patch("backend.commerce.delivery.datetime") as clock:
         mp.setenv("AUTH_SECRET_KEY", "local-chat-test-key")
         mp.delenv("GEMINI_API_KEY", raising=False)
+        mp.delenv("GROQ_API_KEY", raising=False)
         mp.setitem(app.dependency_overrides, get_db, db)
         for module in (seed, gateway, server):
             mp.setattr(module, "SessionLocal", sessions)
